@@ -2,12 +2,18 @@ import express from "express";
 import dotenv from "dotenv";
 import { neon } from "@neondatabase/serverless";
 
+import rateLimiter from "./middleware/rateLimiter.js";
+
+
+
 dotenv.config();
 
-//middle ware
-const app = express();
 
+const app = express();
+//middle ware
+// app.use(ratelimiter);
 app.use(express.json());
+app.use(rateLimiter);
 
 
 // app.use((req,res,next)=>{
