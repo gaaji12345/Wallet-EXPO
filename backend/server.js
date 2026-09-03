@@ -1,182 +1,21 @@
+
 import express from "express";
 import dotenv from "dotenv";
-import { neon } from "@neondatabase/serverless";
 
+import { initDB } from "./config/db.js";
 import rateLimiter from "./middleware/rateLimiter.js";
-
-
+import transactionsRoute from "./routes/transactionsRoute.js";
 
 dotenv.config();
 
-
 const app = express();
-//middle ware
-// app.use(ratelimiter);
+
 app.use(express.json());
 app.use(rateLimiter);
 
-
-// app.use((req,res,next)=>{
-//     console.log("Hey ",req.method);
-//     next();
-// })
-
-
-
-
 const PORT = process.env.PORT || 5001;
 
-// Connect to Neon database
-const sql = neon(process.env.DATABASE_URL);
-
-async function initDB() {
-  try {
-    await sql`
-      CREATE TABLE IF NOT EXISTS transactions (
-        id SERIAL PRIMARY KEY,
-        user_id VARCHAR(255) NOT NULL,
-        title VARCHAR(255) NOT NULL,
-        amount DECIMAL(10, 2) NOT NULL,
-        category VARCHAR(100) NOT NULL,
-        created_at DATE NOT NULL DEFAULT CURRENT_DATE
-      )
-    `;
-
-    console.log("Database initialized successfully!");
-  } catch (error) {
-    console.log("Error db:", error);
-    process.exit(1);
-  }
-}
-
-app.get("/",(req,res)=>{
-    res.send("it's working")
-})
-
-app.get("/api/transactions/:user_id", async (req, res) => {
-  try {
-    const { user_id } = req.params;
-
-    const transactions = await sql`
-      SELECT *
-      FROM transactions
-      WHERE user_id = ${user_id}
-      ORDER BY created_at DESC
-    `;
-
-    res.status(200).json(transactions);
-
-  } catch (error) {
-    console.log("Error getting transactions:", error);
-
-    res.status(500).json({
-      message: "Internal server error"
-    });
-  }
-});
-
-app.post("/api/transactions", async (req, res) => {
-  try {
-    const { user_id, title, amount, category } = req.body;
-
-    if (!title || !user_id || !category || amount === undefined) {
-      return res.status(400).json({
-        message: "All fields are required"
-      });
-    }
-
-    const transaction = await sql`
-      INSERT INTO transactions (user_id, title, amount, category)
-      VALUES (${user_id}, ${title}, ${amount}, ${category})
-      RETURNING *
-    `;
-
-    console.log(transaction);
-
-    res.status(201).json(transaction[0]);
-
-  } catch (error) {
-    console.log("Error creating transaction:", error);
-
-    res.status(500).json({
-      message: "Internal server error"
-    });
-  }
-});
-
-app.delete("/api/transactions/:id", async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    if (isNaN(parseInt(id))){
-      return res.status(400).json({message:"Invalid transaction ID"})
-    }
-
-    const transaction = await sql`
-      DELETE FROM transactions
-      WHERE id = ${id}
-      RETURNING *
-    `;
-
-    if (transaction.length === 0) {
-      return res.status(404).json({
-        message: "Transaction not found"
-      });
-    }
-
-    res.status(200).json({
-      message: "Transaction deleted successfully",
-      transaction: transaction[0]
-    });
-
-  } catch (error) {
-    console.log("Error deleting transaction:", error);
-
-    res.status(500).json({
-      message: "Internal server error"
-    });
-  }
-});
-
-app.get("/api/transactions/summary/:user_id", async (req, res) => {
-  try {
-    const { user_id } = req.params;
-
-    const incomeResult = await sql`
-      SELECT COALESCE(SUM(amount), 0) AS income
-      FROM transactions
-      WHERE user_id = ${user_id}
-        AND amount > 0
-    `;
-
-    const expensesResult = await sql`
-      SELECT COALESCE(SUM(amount), 0) AS expenses
-      FROM transactions
-      WHERE user_id = ${user_id}
-        AND amount < 0
-    `;
-
-    const balanceResult = await sql`
-      SELECT COALESCE(SUM(amount), 0) AS balance
-      FROM transactions
-      WHERE user_id = ${user_id}
-    `;
-
-    res.status(200).json({
-      balance: balanceResult[0].balance,
-      income: incomeResult[0].income,
-      expenses: expensesResult[0].expenses
-    });
-
-  } catch (error) {
-    console.log("Error getting summary:", error);
-
-    res.status(500).json({
-      message: "Internal server error"
-    });
-  }
-});
-
+app.use("/api/transactions", transactionsRoute);
 
 initDB().then(() => {
   app.listen(PORT, () => {
